@@ -105,8 +105,8 @@ The following command (qualitatively) reproduces the parameter grid from Figure 
 [arXiv version 3](https://arxiv.org/abs/2509.24710v3), using seed `94743` and
 the pretrained FFHQ model:
 
-```powershell
-.\.venv\Scripts\python.exe generate.py grid --network "https://nvlabs-fi-cdn.nvidia.com/edm/pretrained/edm-ffhq-64x64-uncond-vp.pkl" --device cuda --seed 94743 --delta 0.0001 --p 8 --x-param b --x-values 1,2,3,4,5,6,7,8,9,10 --y-param a --y-values 1,3,5,7 --output example
+```bash
+python generate.py grid --network "https://nvlabs-fi-cdn.nvidia.com/edm/pretrained/edm-ffhq-64x64-uncond-vp.pkl" --device cuda --seed 94743 --delta 0.0001 --p 8 --x-param b --x-values 1,2,3,4,5,6,7,8,9,10 --y-param a --y-values 1,3,5,7 --output example
 ```
 
 This command reproduces the figure qualitatively rather than exactly, as the implementation has changed since that figure was generated. Specifically the computation of \(\gamma\) uses a different numerical solver, which may yield slightly different values. Since diffusion inference is highly sensitive to small numerical variations, these differences can lead the generation trajectory to converge to a different, yet qualitatively similar, result.
