@@ -55,8 +55,9 @@ python generate.py single --network network.pkl --a 1 --b 1 --seed 0 --output im
 Use the Euler sampler:
 
 ```bash
-python generate.py single --network network.pkl --mode euler --a 1 --b 1 --seed 0 --output euler.png
+python generate.py single --network network.pkl --mode euler --seed 0 --output euler.png
 ```
+
 
 `--device auto` uses CUDA when available and otherwise uses the CPU. You can
 also select `--device cuda` or `--device cpu` explicitly.
@@ -99,17 +100,31 @@ python generate.py grid --network network.pkl --a 1 --b 1 --x-param p --x-values
 The command saves the individual images in the output directory and saves the
 combined grid beside it as `<output>.png`.
 
-#### Reproduce Figure 12
+#### Reproduce Figures 12, 15, and 16
 
-The following command (qualitatively) reproduces the parameter grid from Figure 12 of
-[arXiv version 3](https://arxiv.org/abs/2509.24710v3), using seed `94743` and
-the pretrained FFHQ model:
+The following commands reproduce the figures qualitatively rather than exactly, as the implementation has changed since the original generation. Specifically the computation of \(\gamma\) uses a different numerical solver, which may yield slightly different values. Since diffusion inference is highly sensitive to small numerical variations, these differences can lead the generation trajectory to converge to a different, yet qualitatively similar, result.
+
+
+Generate the Figure 12 a,b-grid from the pretrained FFHQ model:
 
 ```bash
-python generate.py grid --network "https://nvlabs-fi-cdn.nvidia.com/edm/pretrained/edm-ffhq-64x64-uncond-vp.pkl" --device cuda --seed 94743 --delta 0.0001 --p 8 --x-param b --x-values 1,2,3,4,5,6,7,8,9,10 --y-param a --y-values 1,3,5,7 --output example
+python generate.py grid --network "https://nvlabs-fi-cdn.nvidia.com/edm/pretrained/edm-ffhq-64x64-uncond-vp.pkl"  --seed 94743 --delta 0.0001 --p 8 --x-param b --x-values 1,2,3,4,5,6,7,8,9,10 --y-param a --y-values 1,3,5,7 --output example
 ```
 
-This command reproduces the figure qualitatively rather than exactly, as the implementation has changed since that figure was generated. Specifically the computation of \(\gamma\) uses a different numerical solver, which may yield slightly different values. Since diffusion inference is highly sensitive to small numerical variations, these differences can lead the generation trajectory to converge to a different, yet qualitatively similar, result.
+
+Generate the Figure 15 a,b-grid from the synthetic data model:
+
+```bash
+python generate.py grid --network "https://zenodo.org/api/records/21134820/files/Synthetic_data.pkl/content" --seed 9223735 --delta 0.02 --p 8 --sigma-max 7 --num-steps 39 --x-param b --x-values 10,15,20,25,30,35,40,45,50,55,60,65,70,75 --y-param a --y-values 0.0015,0.002,0.0025,0.003,0.0035,0.004,0.0045,0.005,0.0055 --output figure15fixed7
+```
+
+Generate the Figure 16 a,b-grid from the EMPIAR-11618 model:
+
+```bash
+python generate.py grid --network "https://zenodo.org/api/records/21134820/files/EMPIAR-11618.pkl/content" --seed 9223735 --delta 0.001 --p 8 --sigma-max 13 --sigma-min 0.001 --num-steps 39 --x-param b --x-values 0.25,0.5,1,2,4,8,16,32,64,128,256,512,1024,2048 --y-param a --y-values 0.0005,0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2 --output figure16d --normalize-grayscale
+```
+
+In order to enhance the contrast of the EMPIAR-11618 samples, the `--normalize-grayscale` option is used here to normalize each grayscale image to the full intensity range before applying the viridis colormap.
 
 ### Generate a seed grid
 
@@ -120,6 +135,33 @@ python generate.py sample-grid --network network.pkl --rows 3 --cols 4 --seed 0 
 ```
 
 This example uses seeds `0` through `11`.
+
+
+#### Reproduce Figure 8-10:
+
+Generate the Figure 8 FFHQ Gaussian-noise grid:
+
+```bash
+python generate.py sample-grid --network "https://zenodo.org/api/records/21134820/files/FFHQ_gaussian_noise.pkl/content" --rows 10 --cols 10 --delta 0.001 --p 8 --a 0.0008 --b 0.07 --output figure8_ffhq_gaussian
+```
+
+Generate the Figure 9 FFHQ Poisson-noise:
+
+```bash
+python generate.py sample-grid --network "https://zenodo.org/api/records/21134820/files/FFHQ_poisson_noise.pkl/content" --rows 10 --cols 10 --delta 0.1 --p 4 --a 0.005 --b 0.5 --output figure9_ffhq_poisson
+```
+
+Generate the Figure 10 FFHQ pixel-removal:
+
+```bash
+python generate.py sample-grid --network "https://zenodo.org/api/records/21134820/files/FFHQ_pixel_removal.pkl/content" --rows 10 --cols 10 --delta 0.05 --p 8 --a 0.5 --b 10 --output figure10_ffhq_pixel_removal
+```
+
+Grid ordering has changed since publication, so these outputs will not match
+the figures exactly.
+
+For the Euler inference portion of the figures, add `--mode euler` to the
+corresponding command.
 
 ## Outputs and reproducibility
 
@@ -135,11 +177,13 @@ This example uses seeds `0` through `11`.
 
 
 ```bibtex
-@article{2025MAD,
-  title   = {MAD: Manifold Attracted Diffusion},
-  author  = {Elbr\"achter, Dennis and Alberti, Giovanni S. and Santacesaria, Matteo},
-  journal = {arXiv:2509.24710},
-  year    = {2025}
+@inproceedings{
+elbrachter2026mad,
+title={{MAD}: Manifold Attracted Diffusion},
+author={Dennis Elbr{\"a}chter and Giovanni S Alberti and Matteo Santacesaria},
+booktitle={Forty-third International Conference on Machine Learning},
+year={2026},
+url={https://openreview.net/forum?id=CL6Byu4aIA}
 }
 ```
 

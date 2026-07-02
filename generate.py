@@ -102,10 +102,15 @@ def validate_sampling_args(
         raise ValueError("delta must be greater than 0.")
     if p <= 0:
         raise ValueError("p must be greater than 0.")
-    if a < 0:
-        raise ValueError("a must be greater than or equal to 0.")
-    if a == 0 and b == 0:
-        raise ValueError("a and b cannot both be 0.")
+    if mode == "modified":
+        missing = [name for name, value in (("a", a), ("b", b)) if value is None]
+        if missing:
+            options = " and ".join(f"--{name}" for name in missing)
+            raise ValueError(f"{options} must be specified for modified sampling.")
+        if a < 0:
+            raise ValueError("a must be greater than or equal to 0.")
+        if a == 0 and b == 0:
+            raise ValueError("a and b cannot both be 0.")
     if sigma_min <= 0:
         raise ValueError("sigma_min must be greater than 0.")
     if sigma_max <= sigma_min:
@@ -179,16 +184,25 @@ def sample_grid_basename(args):
         args.mode,
         f"{args.rows}x{args.cols}",
         f"seed{args.seed}to{final_seed}",
-        f"p{format_value_token(args.p)}",
-        f"a{format_value_token(args.a)}",
-        f"b{format_value_token(args.b)}",
-        f"steps{args.num_steps}",
-        f"n{args.n_start}",
-        f"delta{format_value_token(args.delta)}",
-        f"sig{format_value_token(args.sigma_min)}to{format_value_token(args.sigma_max)}",
-        f"rho{format_value_token(args.rho)}",
-        f"s{format_value_token(args.s_min)}to{format_value_token(args.s_max)}",
     ]
+    if args.mode == "modified":
+        parts.extend(
+            [
+                f"p{format_value_token(args.p)}",
+                f"a{format_value_token(args.a)}",
+                f"b{format_value_token(args.b)}",
+                f"n{args.n_start}",
+                f"delta{format_value_token(args.delta)}",
+                f"s{format_value_token(args.s_min)}to{format_value_token(args.s_max)}",
+            ]
+        )
+    parts.extend(
+        [
+            f"steps{args.num_steps}",
+            f"sig{format_value_token(args.sigma_min)}to{format_value_token(args.sigma_max)}",
+            f"rho{format_value_token(args.rho)}",
+        ]
+    )
     return "_".join(parts)
 
 
@@ -231,6 +245,7 @@ def sampling_kwargs_from_args(args):
         "seed": args.seed,
         "generate_path": args.generate_path,
         "path_range": args.path_range,
+        "normalize_grayscale": args.normalize_grayscale,
         "num_steps": args.num_steps,
         "sigma_min": args.sigma_min,
         "sigma_max": args.sigma_max,
@@ -273,6 +288,7 @@ def generate_set(
     device=None,
     generate_path=False,
     path_range=None,
+    normalize_grayscale=False,
     num_steps=40,
     sigma_min=0.002,
     sigma_max=80,
@@ -315,6 +331,7 @@ def generate_set(
             device=device,
             generate_path=generate_path,
             path_range=path_range,
+            normalize_grayscale=normalize_grayscale,
             num_steps=num_steps,
             sigma_min=sigma_min,
             sigma_max=sigma_max,
@@ -340,6 +357,7 @@ def generate_image(
     device=None,
     generate_path=False,
     path_range=None,
+    normalize_grayscale=False,
     num_steps=18,
     sigma_min=0.002,
     sigma_max=80,
@@ -366,6 +384,7 @@ def generate_image(
             device,
             generate_path,
             path_range,
+            normalize_grayscale,
             num_steps,
             sigma_min,
             sigma_max,
@@ -390,6 +409,7 @@ def generate_image(
         device,
         generate_path,
         path_range,
+        normalize_grayscale,
         num_steps,
         sigma_min,
         sigma_max,
@@ -408,6 +428,7 @@ def generate_image_path_euler(
     device,
     generate_path,
     path_range,
+    normalize_grayscale,
     num_steps,
     sigma_min,
     sigma_max,
@@ -455,7 +476,9 @@ def generate_image_path_euler(
 
     if not generate_path:
         intermediate_images.append(_tensor_to_image(x_next))
-    _save_image_sequence(intermediate_images, dest_path)
+    _save_image_sequence(
+        intermediate_images, dest_path, normalize_grayscale=normalize_grayscale
+    )
 
 
 def generate_image_path_modified(
@@ -470,6 +493,7 @@ def generate_image_path_modified(
     device,
     generate_path,
     path_range,
+    normalize_grayscale,
     num_steps,
     sigma_min,
     sigma_max,
@@ -558,7 +582,9 @@ def generate_image_path_modified(
 
     if not generate_path:
         intermediate_images.append(_tensor_to_image(x_next))
-    _save_image_sequence(intermediate_images, dest_path)
+    _save_image_sequence(
+        intermediate_images, dest_path, normalize_grayscale=normalize_grayscale
+    )
 
 
 def path_state_selected(state_index, selected_range):
@@ -571,7 +597,19 @@ def _tensor_to_image(tensor):
     return image.to(torch.uint8)[0].cpu().numpy()
 
 
-def _save_image_sequence(images, destination):
+def _normalize_grayscale_image(image):
+    """Min-max normalize one grayscale image to the full uint8 range."""
+    image = image.astype(np.float32)
+    minimum = image.min()
+    value_range = image.max() - minimum
+    if value_range == 0:
+        return np.zeros_like(image, dtype=np.uint8)
+    return np.rint((image - minimum) * (255 / value_range)).astype(np.uint8)
+
+
+def _save_image_sequence(images, destination, normalize_grayscale=False):
+    if normalize_grayscale and images[0].shape[2] == 1:
+        images = [_normalize_grayscale_image(image) for image in images]
     combined_image = np.concatenate(images, axis=1)
     if combined_image.shape[2] == 1:
         plt.imsave(destination, np.squeeze(combined_image), cmap="viridis", vmin=0, vmax=255)
@@ -699,6 +737,14 @@ def add_common_args(parser, require_a_b=True):
         ),
     )
     parser.add_argument(
+        "--normalize-grayscale",
+        action="store_true",
+        help=(
+            "Min-max normalize each grayscale image to the full intensity "
+            "range before applying the viridis colormap. RGB images are unchanged."
+        ),
+    )
+    parser.add_argument(
         "--n-start",
         type=int,
         default=0,
@@ -709,17 +755,17 @@ def add_common_args(parser, require_a_b=True):
         ),
     )
     parser.add_argument("--delta", type=float, default=0.01, help="Finite-difference delta.")
-    requirement = "required" if require_a_b else "required unless swept by the grid"
+    requirement = "required for modified sampling"
+    if not require_a_b:
+        requirement += " unless swept by the grid"
     parser.add_argument(
         "--a",
         type=float,
-        required=require_a_b,
         help=f"Modified sampler a parameter ({requirement}).",
     )
     parser.add_argument(
         "--b",
         type=float,
-        required=require_a_b,
         help=f"Modified sampler b parameter ({requirement}).",
     )
     parser.add_argument("--p", type=float, default=6, help="Modified sampler p parameter.")
@@ -1048,7 +1094,8 @@ def main():
         y_param = normalize_grid_param(args.y_param)
         if x_param == y_param:
             raise ValueError("--x-param and --y-param must be different parameters.")
-        validate_grid_base_parameters(args, x_param, y_param)
+        if args.mode == "modified":
+            validate_grid_base_parameters(args, x_param, y_param)
         warn_overridden_grid_parameters(x_param, y_param)
 
         validation_kwargs[x_param] = coerce_grid_value(x_param, args.x_values[0])
